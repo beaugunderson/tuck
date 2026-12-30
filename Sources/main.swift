@@ -107,7 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleItem.autosaveName = "tuck.toggle"
         if let button = toggleItem.button {
             chevron = Chevron { [weak button] image in button?.image = image }
-            button.toolTip = "Tuck — click to see hidden menu bar icons"
+            // No toolTip: on macOS 27 one can stay on screen after the pointer leaves.
+            button.setAccessibilityLabel("Tuck, hidden menu bar icons")
             button.setAccessibilityValue("Collapsed")
             button.target = self
             button.action = #selector(chevronClicked(_:))
@@ -117,9 +118,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         iceBar.onVisibilityChange = { [weak self] isOpen in
             guard let self else { return }
             chevron?.setExpanded(isOpen)
-            toggleItem.button?.toolTip = isOpen
-                ? "Tuck — click to hide the icon strip"
-                : "Tuck — click to see hidden menu bar icons"
             toggleItem.button?.setAccessibilityValue(isOpen ? "Expanded" : "Collapsed")
         }
 
@@ -481,12 +479,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         chevron?.setExpanded(peeking)
-        // A waiting update keeps the tooltip.
-        if stagedUpdate == nil {
-            toggleItem.button?.toolTip = peeking
-                ? "Tuck — click to hide menu bar icons"
-                : "Tuck — click to see hidden menu bar icons"
-        }
         toggleItem.button?.setAccessibilityValue(peeking ? "Expanded" : "Collapsed")
         if peeking { schedulePeekEnd(after: peekInterval) }
     }
@@ -956,7 +948,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let bundle = try await Updater.stage(version: latest.version, from: latest.url, replacing: Bundle.main.bundleURL)
             stagedUpdate = (latest.version, bundle)
-            toggleItem.button?.toolTip = "Tuck — version \(latest.version) is ready; right-click to restart into it"
             if manual { offerStagedUpdate() }
         } catch {
             NSLog("Tuck: update check failed: \(error)")
