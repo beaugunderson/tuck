@@ -27,6 +27,13 @@ struct AgentBarTests {
         check(wrong(onBar: [], known: ["hidden.app"]).isEmpty, "A switched-on app never seen on the bar is not expected there")
         check(wrong(onBar: ["shown.app", "other.app"]).isEmpty, "An app with no switch is ignored")
 
+        let managed: Set<String> = ["stuck.app", "hidden.app"]
+        check(AgentBar.moved(from: ["shown.app"], to: ["shown.app", "hidden.app"], managed: managed), "One managed icon joining shows the agent heard, whatever a stuck one does")
+        check(AgentBar.moved(from: ["stuck.app", "hidden.app"], to: ["stuck.app"], managed: managed), "One managed icon leaving shows the agent heard")
+        check(!AgentBar.moved(from: ["shown.app"], to: ["shown.app"], managed: managed), "A bar that did not move is no sign of hearing")
+        check(!AgentBar.moved(from: ["shown.app"], to: ["shown.app", "other.app"], managed: managed), "An unmanaged app's icon is no sign of hearing")
+        check(!AgentBar.moved(from: nil, to: ["hidden.app"], managed: managed), "With no earlier bar there is nothing to compare")
+
         func remaining(_ sinceWrite: TimeInterval) -> TimeInterval {
             AgentBar.settleRemaining(lastWrite: earlier, now: earlier.addingTimeInterval(sinceWrite), settle: 3)
         }

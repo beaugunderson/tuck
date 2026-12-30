@@ -93,6 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Switched-on apps that were missing when the agent was last restarted,
     /// until the next look says whether the restart brought them back.
     private var restartSuspects: Set<String>?
+    /// The apps on the bar just before the last write, and whether a managed
+    /// icon has moved since the bar was last judged: proof the agent is hearing.
+    private var barBeforeWrite: Set<String>?
+    private var agentHeard = false
     private let appsWithIconsKey = "appsWithIcons"
     private let autoUpdateKey = "checkForUpdatesAutomatically"
     private let askedAboutUpdatesKey = "askedAboutUpdates"
@@ -372,6 +376,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @discardableResult
     private func applyHidden() -> Bool {
         let hidden = hiddenBundles(in: activePreset)
+        // Clicks in quick succession share one look, so each write also counts
+        // what the one before it moved.
+        if AgentBar.isReadable {
+            let onBar = AgentBar.bundlesOnBar()
+            if AgentBar.moved(from: barBeforeWrite, to: onBar, managed: managedBundles()) { agentHeard = true }
+            barBeforeWrite = onBar
+        }
         do {
             // Before any switch flips, so icons that come back land together
             // on the left instead of in among the always-shown ones.
@@ -432,8 +443,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let agentStart = Processes.start(of: agent.processIdentifier)
         else { return }
         // Under the screen saver or the lock screen there is no bar to judge.
-        guard AgentBar.isReadable else { restartSuspects = nil; return }
+        guard AgentBar.isReadable else {
+            restartSuspects = nil
+            barBeforeWrite = nil
+            agentHeard = false
+            return
+        }
         let onBar = AgentBar.bundlesOnBar()
+        let heard = agentHeard || AgentBar.moved(from: barBeforeWrite, to: onBar, managed: managedBundles())
         var known = appsWithIcons.union(onBar)
         defer { if known != appsWithIcons { appsWithIcons = known } }
         let switches = wantedSwitches()
@@ -442,12 +459,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // missing from its bar has no icon to show.
         if let suspects = restartSuspects {
             restartSuspects = nil
+            barBeforeWrite = nil
+            agentHeard = false
             known.subtract(suspects.filter { switches[$0] == true && !onBar.contains($0) })
             return
         }
         // An agent this young is still laying out its bar, and heard the list at launch.
         let age = Date().timeIntervalSince(agentStart)
         guard age >= agentSettle else { scheduleOutcomeCheck(after: agentSettle - age + 1); return }
+        barBeforeWrite = nil
+        agentHeard = false
 
         // An app that has just launched may not have made its icon yet.
         let running = Set(switches.keys.filter { bundle in
@@ -457,6 +478,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
         let wrong = AgentBar.mismatched(switches: switches, onBar: onBar, running: running, known: known)
         guard !wrong.isEmpty else { return }
+        // Other icons moved, so the agent is hearing: a restart would redraw
+        // the whole bar for apps that do not follow their switch.
+        guard !heard else {
+            known.subtract(wrong.filter { switches[$0] == true })
+            return
+        }
         Logger.agentBar.warning("the menu bar does not match the allow list for \(wrong.sorted()); restarting MenuBarAgent")
         restartSuspects = wrong.filter { switches[$0] == true }
         kill(agent.processIdentifier, SIGTERM)

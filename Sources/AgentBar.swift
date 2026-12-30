@@ -60,6 +60,15 @@ enum AgentBar {
         })
     }
 
+    /// Whether any managed app's icon joined or left the bar between two looks.
+    /// A deaf agent moves none of them, so one that moved shows it is hearing
+    /// writes, and an icon still out of place belongs to an app that does not
+    /// follow its switch live (iTerm's did not).
+    static func moved(from before: Set<String>?, to now: Set<String>, managed: Set<String>) -> Bool {
+        guard let before else { return false }
+        return !before.symmetricDifference(now).isDisjoint(with: managed)
+    }
+
     /// How much longer the agent needs to apply the last write before the bar
     /// can be judged; zero once `settle` has passed. A look can come due late
     /// (timers wait while a menu is open) and land just after a newer write.
